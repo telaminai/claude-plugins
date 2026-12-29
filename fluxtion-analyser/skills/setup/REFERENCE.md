@@ -299,6 +299,18 @@ Do not use this recipe for an unknown or customised launcher.
   printf '%s  %s\n' "$analyser_old_sha" "$analyser_old_jar" | shasum -a 256 -c -
   analyser_upgrade_backup="$(mktemp -d "$analyser_upgrade_dir/analyser-upgrade-$analyser_old_version.XXXXXX")"
   cp -p "$analyser_launcher" "$analyser_upgrade_backup/analyser"
+  analyser_old_mode="$(stat -f '%Lp' "$analyser_launcher" 2>/dev/null || stat -c '%a' "$analyser_launcher")"
+  analyser_launcher_sha="$(shasum -a 256 "$analyser_upgrade_backup/analyser" | cut -d ' ' -f 1)"
+  chmod 600 "$analyser_upgrade_backup/analyser"
+  (
+    umask 077
+    printf '%s\n' "Actor: manual upgrade recipe" "Original: $analyser_launcher" \
+      "Backup: $analyser_upgrade_backup/analyser" "Original mode: $analyser_old_mode" \
+      "Original launcher SHA256: $analyser_launcher_sha" "Target URL: $analyser_new_url" \
+      "State: prepared; inspect launcher and jar to determine whether installation completed" \
+      "Undo: while this home's app is closed, restore the backup with the original mode only if the current launcher is absent or still exactly the target launcher; preserve later edits and all caches/settings." \
+      > "$analyser_upgrade_backup/receipt.txt"
+  )
   JBANG_DEFAULT_JAVA_VERSION="${JBANG_DEFAULT_JAVA_VERSION:-21}" "$analyser_jbang_executable" trust add https://github.com/telaminai/fluxtionauditlog-analyser/releases/download/v1.43.0/
   JBANG_DEFAULT_JAVA_VERSION="${JBANG_DEFAULT_JAVA_VERSION:-21}" "$analyser_jbang_executable" info jar --fresh "$analyser_new_url"
   printf '%s  %s\n' 8a6076029ae6530eb2201a4af3f879d8d60243a2628cbeb476dbd33f88a7e79c "$analyser_new_jar" | shasum -a 256 -c -
@@ -312,7 +324,7 @@ Do not use this recipe for an unknown or customised launcher.
 
 Then rerun setup to open the verified new app, refresh its bridge Java path if needed, and reconnect as above.
 Keep the old JAR and trust rule. To undo, close the new app, check that nobody has edited the new launcher,
-and restore the saved launcher with its original mode. Use a plugin that allows the restored version (0.1.10 accepts these ten previous versions);
+and restore the saved launcher with its original mode. Use a plugin that allows the restored version (0.1.11 accepts these ten previous versions);
 do not overwrite later changes or delete settings, logs or credentials. A failed installer may leave partial
 state: inspect it and keep the backup rather than repeating `--force` blindly.
 
@@ -458,3 +470,11 @@ To stay on 1.40.2, 1.40.3, 1.40.4, 1.40.5, 1.40.6, 1.41.2, 1.42.0, 1.42.1, 1.42.
 `/mcp reconnect plugin:fluxtion-analyser:fluxtion-analyser` and confirm with the native
 `analyser_context` tool. Declining an upgrade does not require accepting it on the next day.
 The bridge never opens the app or downloads an upgrade itself.
+
+## Catalogue installations and one restart
+
+The automatic helper can replace exactly the launcher from `jbang app install analyser@telaminai/fluxtionauditlog-analyser`, after specific consent. Its old resolved version is unknown; it is not bridge-compatible until the new pinned jar is installed and verified. A changed launcher, extra arguments or another catalogue remain blocked. Keep those files in place for review instead of renaming them to evade the check. The automatic replacement records a private backup, original mode and checksum, and undo before switching.
+
+After setup removes a user-scope entry or prepares the plugin bridge, run `/exit`, then `claude --continue` in the same directory/profile. This clears stale loaded connections. Do not disable one of two similar entries and reconnect the other. No-change and sign-in-only reruns keep an already confirmed connection.
+
+Manual recovery must leave a private receipt too: original/backup paths, original permissions and SHA256, actor, what changed, and undo conditional on no subsequent edits. Keep it beside the backup and reference it in the handover. Never move an unknown launcher aside just to make setup pass.

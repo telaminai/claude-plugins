@@ -427,6 +427,7 @@ public class AnalyserSetup {
         if (trusted(m)) kept.add("Existing release trust is kept.");
         else actions.add(new Action(Kind.TRUST, "Permanently trust only " + RELEASE_DIR));
         PinnedRelease previous = previousRelease(m);
+        boolean catalogue = catalogueLauncher(m);
         if (Files.exists(m.launcher, LinkOption.NOFOLLOW_LINKS)) {
             if (previous != null) {
                 try {
@@ -444,11 +445,18 @@ public class AnalyserSetup {
                             + previous.jar(m) + ". Its exact SHA-256 must be " + previous.sha256
                             + "; restore the official previous artifact before replanning. No launcher replacement was made.");
                 }
+            } else if (catalogue) {
+                actions.add(new Action(Kind.UPGRADE,
+                        "Replace the exact JBang catalogue launcher analyser@telaminai/fluxtionauditlog-analyser"
+                        + " (version unknown) at " + m.launcher + " with verified " + VERSION
+                        + ". Download and checksum-verify the new JAR before switching; keep a private launcher"
+                        + " backup and receipt with selective undo, settings, sign-in and old cache."
+                        + " Close this home's Analyser first. This replacement requires specific approval."));
             } else if (!validTargetLauncher(m)) {
                 blocked.add("Unrecognised or modified analyser launcher at " + m.launcher
                         + " (SHA-256 " + fingerprint(m.launcher) + "). Expected the exact "
                         + VERSION + " launcher for " + JAR_URL
-                        + ", or an allow-listed previous release (1.40.2, 1.40.3, 1.40.4, 1.40.5, 1.40.6, 1.41.2, 1.42.0, 1.42.1, 1.42.2 or 1.42.3) for an approved upgrade; it will not be changed.");
+                        + ", or an allow-listed previous release (1.40.2, 1.40.3, 1.40.4, 1.40.5, 1.40.6, 1.41.2, 1.42.0, 1.42.1, 1.42.2 or 1.42.3) for an approved upgrade; it will not be changed. Keep this launcher in place and ask support to review it; do not move it aside to bypass setup.");
             } else {
                 kept.add("Existing " + VERSION + " launcher is kept at " + m.launcher);
                 try {
@@ -469,8 +477,8 @@ public class AnalyserSetup {
                                     + " before-copies of affected shell files will be kept for"
                                     + " selective undo."));
         Instance i = ops.instance(m);
-        if (previous != null && !i.state.equals("absent"))
-            blocked.add("Close this home's Analyser " + previous.version
+        if ((previous != null || catalogue) && !i.state.equals("absent"))
+            blocked.add("Close this home's Analyser " + (previous == null ? "catalogue installation (version unknown)" : previous.version)
                     + " before the upgrade, then rerun setup. Setup will not stop it or start a competing window.");
         // v1.43.0 derives its start-screen choice from this key at startup.
         // Never overwrite an existing choice or race a running app's whole-file saves.
@@ -825,9 +833,10 @@ public class AnalyserSetup {
                         boolean upgrade = action.kind == Kind.UPGRADE;
                         if (upgrade) {
                             PinnedRelease previous = previousRelease(m);
-                            if (previous == null || !ops.instance(m).state.equals("absent"))
+                            boolean catalogue = catalogueLauncher(m);
+                            if ((previous == null && !catalogue) || !ops.instance(m).state.equals("absent"))
                                 throw new PlanChanged("Close the previous Analyser and replan the upgrade");
-                            ops.verifyPrevious(m, previous);
+                            if (previous != null) ops.verifyPrevious(m, previous);
                             boolean cached = true;
                             try { ops.verify(m); } catch (Exception missing) { cached = false; }
                             if (!cached) {
@@ -841,9 +850,16 @@ public class AnalyserSetup {
                                 throw new PlanChanged("An Analyser opened during download; close it and replan");
                             Path backup = runDir.resolve("previous-analyser-launcher");
                             privateWrite(backup, new String(readOptional(m.launcher), StandardCharsets.UTF_8));
-                            effect.put("previousVersion", previous.version);
-                            effect.put("previousJar", previous.jar(m).toString());
-                            effect.put("previousJarSha256", previous.sha256);
+                            if (catalogue) {
+                                effect.put("previousLauncherKind", "catalogue-alias");
+                                effect.put("previousAlias", "analyser@telaminai/fluxtionauditlog-analyser");
+                                effect.put("previousVersionAssessment", "unknown; old jar not executed or verified");
+                            } else {
+                                effect.put("previousLauncherKind", "pinned-release");
+                                effect.put("previousVersion", previous.version);
+                                effect.put("previousJar", previous.jar(m).toString());
+                                effect.put("previousJarSha256", previous.sha256);
+                            }
                             effect.put("launcherBackup", backup.toString());
                             effect.put("previousLauncherMode", PosixFilePermissions.toString(Files.getPosixFilePermissions(m.launcher)));
                             effect.put("previousLauncherFingerprint", fingerprint(backup));
@@ -852,12 +868,15 @@ public class AnalyserSetup {
                                     + " only if the current launcher is absent or its fingerprint is still "
                                     + hash(launcherText(JAR_URL))
                                     + ". Preserve later edits; keep the previous JAR/cache and trust. "
-                                    + "Use a plugin that allows the restored release; this plugin also supports 1.40.2, 1.40.3, 1.40.4, 1.40.5 and 1.40.6.");
+                                    + (catalogue
+                                            ? "The restored catalogue alias is unpinned; its resolved version is unknown and the plugin bridge will refuse it until setup pins a verified release."
+                                            : "Use a plugin that allows the restored release; this plugin also supports 1.40.2, 1.40.3, 1.40.4, 1.40.5 and 1.40.6."));
                             writeReceipt(m, runDir, receipt, false);
                             unchanged(m, ops, expected);
-                            if (!ops.instance(m).state.equals("absent") || previousRelease(m) == null)
+                            if (!ops.instance(m).state.equals("absent")
+                                    || (catalogue ? !catalogueLauncher(m) : !Objects.equals(previous, previousRelease(m))))
                                 throw new PlanChanged("An Analyser or launcher changed before the upgrade; close it and replan");
-                            ops.verifyPrevious(m, previous);
+                            if (previous != null) ops.verifyPrevious(m, previous);
                             ops.verify(m);
                         }
                         List<String> installCommand = new ArrayList<>(List.of(m.jbang.toString(), "app", "install"));
@@ -979,14 +998,18 @@ public class AnalyserSetup {
             unchanged(m, ops, expected);
             if (app != null && !app.owns(ops.instance(m).pid))
                 throw new PlanChanged("Application ownership changed before completion");
-            // sign-in and duplicate removal do not restart the bridge.
+            // A removed user entry can remain loaded in the current Claude session.
             boolean pluginReconnect =
                     p.actions.stream()
                             .anyMatch(
                                     action ->
                                             action.kind == Kind.START_APP
-                                                    || action.kind == Kind.PREPARE_PLUGIN);
-            if (pluginRoute(m)) receipt.put("pluginReconnectRecommended", pluginReconnect);
+                                                    || action.kind == Kind.PREPARE_PLUGIN
+                                                    || action.kind == Kind.REMOVE_USER_REGISTRATION);
+            if (pluginRoute(m)) {
+                receipt.put("pluginReconnectRecommended", pluginReconnect);
+                if (pluginReconnect) receipt.put("sessionRestartInstruction", PLUGIN_RESTART);
+            }
             receipt.put(
                     "hostCheck",
                     pluginRoute(m)
@@ -1139,8 +1162,7 @@ public class AnalyserSetup {
             System.out.println(
                     pluginRoute(m)
                             ? (pluginReconnect
-                                    ? "Plugin declared. Reconnect the plugin in this interactive"
-                                          + " session, then call its native analyser_context."
+                                    ? "Plugin declared. Reconnect the plugin by restarting once: " + PLUGIN_RESTART
                                     : "Plugin declared. Keep an already confirmed plugin connection. If"
                                           + " not yet confirmed, call its native analyser_context;"
                                           + " reconnect only if unavailable.")
@@ -1729,6 +1751,7 @@ public class AnalyserSetup {
         Instance state = endpointState(m, endpoint);
         if (!state.state.equals("absent")) return state;
         if (user.isBlank()) return new Instance("blocked", 0, "unknown-process-owner");
+        boolean catalogue = catalogueLauncher(m);
         List<AppProcess> matches = new ArrayList<>();
         for (AppProcess app : inventory.processes()) {
             ProcessFact fact = app.fact;
@@ -1747,7 +1770,8 @@ public class AnalyserSetup {
                                                     "-h")
                                             ::contains)
                     || !(fact.arguments.contains(m.jar().toString())
-                            || UPGRADE_FROM.stream().anyMatch(r -> fact.arguments.contains(r.jar(m).toString())))) continue;
+                            || UPGRADE_FROM.stream().anyMatch(r -> fact.arguments.contains(r.jar(m).toString()))
+                            || (catalogue && fact.arguments.stream().anyMatch(arg -> possibleCatalogueApp(m, arg))))) continue;
             List<String> homes =
                     fact.arguments.stream().filter(a -> a.startsWith("-Duser.home=")).toList();
             if (homes.size() == 1 && !absolute(Path.of(homes.get(0).substring(12))).equals(m.home))
@@ -1767,6 +1791,21 @@ public class AnalyserSetup {
         // Never enable access or restart an existing access-disabled window behind the user's back.
         return new Instance(
                 "blocked", app.pid, "open-without-endpoint:" + app.pid + ":" + app.fact.start);
+    }
+
+    // Detection only: an unknown cached analyser blocks replacement; it is never trusted/executed.
+    static boolean possibleCatalogueApp(Machine m, String argument) {
+        for (String item : argument.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+            try {
+                Path path = Path.of(item);
+                if (path.isAbsolute() && path.normalize().startsWith(m.cacheDir.toAbsolutePath().normalize())
+                        && path.getFileName() != null
+                        && path.getFileName().toString().equals("fluxtion-auditlog-analyser.jar")) return true;
+            } catch (InvalidPathException ignored) {
+                // A VM flag or a non-path argument cannot identify this application.
+            }
+        }
+        return false;
     }
 
     static Instance endpointState(Machine m, EndpointView view) throws Exception {
@@ -1807,6 +1846,9 @@ public class AnalyserSetup {
 
     // exact machine-tier contract in released Analyser v1.43.0, AiSetupState.Client.
     static final String CLIENT_KEY = "assistant.setup.client";
+    static final String PLUGIN_RESTART =
+            "Run /exit, then claude --continue in the same directory and profile; call the plugin's native analyser_context."
+            + " Do not disable or reconnect individual duplicate entries in the old session.";
     static final String PLUGIN_CONNECTION_NOTE =
             "The connection comes from the plugin; you do not need the Analyser's Set up AI for "
                     + "Claude Code. If that route adds a user-scope fluxtion-analyser entry, rerun "
@@ -2702,6 +2744,15 @@ public class AnalyserSetup {
 
     static String launcherText(String url) {
         return "#!/bin/sh\nexec jbang run --java 21 " + url + " \"$@\"\n";
+    }
+
+    // Captured from the published installation command, not a shell parser or alias-prefix match.
+    // This recognises a replaceable launcher only; it never admits an unverified jar to the bridge.
+    static boolean catalogueLauncher(Machine m) throws Exception {
+        return Files.isRegularFile(m.launcher, LinkOption.NOFOLLOW_LINKS)
+                && Files.isExecutable(m.launcher)
+                && Arrays.equals(readOptional(m.launcher),
+                        "#!/bin/sh\nexec jbang run analyser@telaminai/fluxtionauditlog-analyser \"$@\"\n".getBytes(StandardCharsets.UTF_8));
     }
 
     static boolean launcherMatches(Machine m, String url) throws Exception {

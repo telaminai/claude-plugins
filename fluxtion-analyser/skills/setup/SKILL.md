@@ -36,29 +36,19 @@ for JSON: a valid Claude profile can contain nulls that a property-list parser r
 Do not run `claude mcp get` before consent: it can start the existing server for a health check. Respect explicit overrides. Explain preparation yourself;
 the person does not need to request technical steps. Present one question with those actual destinations:
 
-> Shall I set up the Analyser? I will:
-> 1. Run the setup helper bundled with this plugin; JBang compiles it on first run.
->    Install JBang if missing; Java and cache downloads may be needed for preparation and Java 21 for the app.
-> 2. Trust only the Analyser 1.43.0 release folder in JBang, install its analyser command and verify its JAR.
->    When installation is needed, JBang may add PATH, the j! alias and JAVA_HOME to shell startup files,
->    affecting future Java builds; these edits are conditional, not guaranteed.
-> 3. While the Analyser is closed, record Claude Code as its AI client if no choice is saved, preserving other
->    settings. Open the Analyser and enable persistent external access, allowing local clients to use its action API.
-> 4. Use this plugin’s MCP server. If an existing user-scope fluxtion-analyser entry was found, offer to remove
->    that exact entry with a private backup and selective undo. Never register a second copy.
->    Save the running Analyser’s installed Java path for this plugin’s bridge; it launches without downloads.
-> 5. Keep private receipts, diagnostics and necessary before-copies under your Analyser settings directory.
-> 6. Optionally open your browser for Fluxtion sign-in and save an owner-only build credential in
->    ~/.fluxtion/credentials. Signing in charges nothing; free-plan limits apply. Analyser 1.43.0 shares
->    this sign-in with Maven.
->
-> Claude Code asks you to allow setup commands. Its “Yes, and don’t ask again for: analyser-setup plan *”
-> choice covers later plans in this project; apply has its own “analyser-setup apply *” choice. These do not approve each other.
-> The JBang bootstrap or other commands can still ask for approval.
+First give findings in one or two lines (for example: “I found a catalogue installation and an old user-scope connection”). Then ask only for the changes needed. Do not paste the full technical plan or repeat this question after an unchanged plan.
+
+> Shall I set this up? I will:
+> 1. Install or replace the analyser command with checksum-verified 1.43.0, keeping private backups and undo. JBang/Java downloads may be needed; installation may change shell PATH, j! and JAVA_HOME.
+> 2. Open the Analyser with persistent external access for local clients, keep existing settings, and use this plugin’s connection. Remove only the identified old user-scope entry with a backup, if present.
+> 3. If you want, open browser sign-in and save the private build credential at the stated destination. Signing in charges nothing; free-plan limits apply.
 >
 > Yes / yes, but without the Fluxtion sign-in / no?
 
-Name the resolved destinations beside this list, including any credential override and compiler URL.
+Claude Code’s `analyser-setup plan *` permission and `analyser-setup apply *` permission are separate. These do not approve each other. The bootstrap or other commands can still ask for approval.
+
+Name the resolved destinations beside the changes, including any credential override and compiler URL.
+For a catalogue launcher, say “version unknown” and ask specifically to replace it with the verified release; never claim that its old jar was verified.
 “No” stops without downloading, compiling or changing setup. Keep the chosen sign-in answer.
 On an already-confirmed rerun, use local reads and the native context to identify what appears missing, then
 ask only for those missing items (for example, sign-in). Omit installation/profile-edit warnings when installation
@@ -184,20 +174,12 @@ bridge (`pluginReconnectRecommended`), or when native tools are unavailable.
 an upgrade. Reconnect and confirm with native `analyser_context`. For the current 1.43.0, say
 “set up the Fluxtion Analyser” again: inspect the plan, which normally opens the existing app (START_APP)
 and refreshes its installed Java path (PREPARE_PLUGIN). Keep the existing install, access and plugin declaration;
-ask for any extra changes under the consent rules above. After opening it, reconnect the plugin and call
+ask for any extra changes under the consent rules above. After opening it, restart once as below and call
 its native analyser_context. Automatic MCP startup does not open the app or enable access by itself.
 For manual opening, use the installed analyser launcher at the resolved JBANG_DIR/bin/analyser path.
 
-The plugin server may have failed before installation. In an interactive terminal, ask the person to run
-`/mcp reconnect plugin:fluxtion-analyser:fluxtion-analyser` (or select that server’s Reconnect action in `/mcp`).
-If the plugin declaration itself was just added or changed, use `/reload-plugins` first; follow its displayed
-`--force` instruction only if needed. Do not run these session commands through Bash or start another Claude
-process as a substitute. In the macOS Claude Code 2.1.316 trial, `/reload-plugins` alone left the server
-failed; the explicit reconnect above succeeded in the same session. Treat that as tested behaviour on that
-host/version, not a promise for every host. See REFERENCE.md.
+After installation, bridge preparation or removal of an old user entry, ask for **one restart**: `/exit`, then `claude --continue` in the same directory and profile. The old session can retain removed servers and show two similar names. Do not ask the user to disable one and reconnect the other, and do not run session commands through Bash. Keep an already-confirmed no-change/sign-in-only session.
 
-After removing an old user entry, inspect `/mcp`: if its old connection is still loaded, disable that old
-`fluxtion-analyser` connection before confirming the plugin. Do not remove or disable the plugin server.
 Call whichever native tool is actually exposed:
 `mcp__plugin_fluxtion-analyser_fluxtion-analyser__analyser_context`.
 Do not substitute the old user-scope `mcp__fluxtion-analyser__analyser_context`: that would confirm a
@@ -285,3 +267,9 @@ or this `JAVA_HOME`.
 Setup does not generate or run projects. Report version, paths, diagnostics and actual native result.
 Use the latest sanitized receipt; never paste endpoint tokens, private backups or startup logs into chat.
 For undo, retained history, other hosts or retrying sign-in, read [Operator notes](REFERENCE.md#operator-notes).
+
+### Backups and blocked launchers
+
+The helper recognises the exact catalogue launcher produced by `jbang app install analyser@telaminai/fluxtionauditlog-analyser` only for consented replacement. It does not run or trust its unknown old jar. Other custom launchers remain blocked: keep them in place and ask for review; never move one aside to make setup look like a fresh install.
+
+Every file moved or copied aside needs a private receipt identifying its original path, backup path, byte checksum, original permissions, who performed the operation, and selective undo. Automatic setup records its own actions. If a person or assistant has already made a manual backup, write a separate private recovery receipt for that actual operation before continuing, and reference it in the handover; do not imply the helper made or verified it. Never include credentials or unrelated file contents in a receipt.

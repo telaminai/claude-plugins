@@ -114,3 +114,9 @@ Claude Code documents this explicit rule for allowing all tools on this plugin s
 
 Adding this rule authorises every tool on that server; setup does not add a permission rule for you.
 See [Claude Code MCP permissions](https://code.claude.com/docs/en/permissions#mcp).
+
+Plugin 0.1.11 also offers a consented replacement for the exact launcher produced by
+`jbang app install analyser@telaminai/fluxtionauditlog-analyser`. It reports that old version as unknown,
+verifies the new jar first, and records a private backup and undo. Custom launchers stay blocked.
+After setup changes the bridge or removes an old user entry, restart once: `/exit`, then
+`claude --continue` in the same directory and profile.
